@@ -1,0 +1,53 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // Ejecuta el entrenamiento baseline, equivalente a `uv run python -m mlops_course.train`.
+            "name": "Python: Entrenar baseline (uv)",
+            // Usa debugpy para iniciar una sesión de depuración.
+            "type": "debugpy",
+            "request": "launch",
+            // Ejecuta el módulo como `python -m ...`.
+            "module": "mlops_course.train",
+            // Personaliza los argumentos de la ejecución según tus necesidades
+            "args": [
+            "--entorno", "preprod",
+            //"--busqueda"
+            ],
+            // Intérprete del entorno virtual creado por uv.
+            "python": "${workspaceFolder}/.venv/bin/python",
+            // Raíz del proyecto para resolver configs/, data/ y otras rutas relativas.
+            "cwd": "${workspaceFolder}",
+            // Muestra la entrada y salida del programa en el terminal integrado.
+            "console": "integratedTerminal",
+            // Depura el código del proyecto y omite internals de dependencias.
+            "justMyCode": true
+        },
+        {
+            // Ejecuta la predicción batch, equivalente a `uv run python -m mlops_course.predict`.
+            "name": "Python: Predecir (uv)",
+            // Usa debugpy para iniciar una sesión de depuración.
+            "type": "debugpy",
+            "request": "launch",
+            // Ejecuta el módulo como `python -m ...`.
+            "module": "mlops_course.predict",
+            // Personaliza las rutas y, opcionalmente, el entorno.
+            "args": [
+                // "--entorno", "preprod",
+                "--input", "data/churn_nuevos.csv",
+                "--output", "reports/predicciones.csv"
+            ],
+            // Intérprete del entorno virtual creado por uv.
+            "python": "${workspaceFolder}/.venv/bin/python",
+            // Raíz del proyecto para resolver configs/, data/ y otras rutas relativas.
+            "cwd": "${workspaceFolder}",
+            // Muestra la entrada y salida del programa en el terminal integrado.
+            "console": "integratedTerminal",
+            // Depura el código del proyecto y omite internals de dependencias.
+            "justMyCode": true
+        }
+    ]
+}
