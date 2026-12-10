@@ -1,0 +1,4 @@
+id,age,sex,cp,trestbps,chol,fbs,restecg,thalach,exang,oldpeak,slope,ca,thal
+X001,59,1,5,138,271,0,2,182,0,0.0,1,0,3
+X002,250,1,4,160,228,0,2,138,0,2.3,1,0,6
+X003,51,0,3,130,256,0,2,149,0,0.5,1,0,3

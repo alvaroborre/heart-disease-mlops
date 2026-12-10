@@ -2,7 +2,7 @@
 
 Uso batch (se crea en la sesión 1 y se usa en la sesión 3), desde la raíz del proyecto:
 
-    uv run python -m mlops_course.predict --input data/churn_nuevos.csv \
+    uv run python -m mlops_course.predict --input data/ejemplos/pacientes_nuevos.csv \
         --output reports/predicciones.csv
 """
 
@@ -10,6 +10,7 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
+from pydantic import ValidationError
 
 import joblib
 import mlflow
@@ -17,7 +18,8 @@ import mlflow.sklearn
 import pandas as pd
 
 from mlops_course.config import load_config, resolve_path, tracking_uri
-from mlops_course.data import FEATURES, load_data
+from mlops_course.data import FEATURES, TARGET, load_data
+from mlops_course.schemas import Paciente
 
 
 def load_model(cfg: dict) -> tuple[Any, dict]:
@@ -63,68 +65,70 @@ def load_registered_model(cfg: dict, version: str):
 
 
 def predict_df(model, df: pd.DataFrame, umbral: float) -> pd.DataFrame:
-    """Devuelve `probabilidad` de abandono y clase `abandona` para cada fila."""
-    # Usar model.predict_proba sobre df[FEATURES], quedarse con la
-    # columna de la clase 1 y aplicar el umbral. Devolver un DataFrame con las
-    # columnas "probabilidad" y "abandona" y el mismo índice que df.
-
-    # Obtenemos la probabilidad y la clase predicha
-    y_proba = model.predict_proba(df[FEATURES])[:, 1]
+    """Devuelve `probabilidad` de la clase 1 y clase `prediccion` para cada fila."""
+    # float64: los ausentes (None) pasan a NaN y los imputa el pipeline
+    y_proba = model.predict_proba(df[FEATURES].astype("float64"))[:, 1]
     y_pred = (y_proba >= umbral).astype(int)
+    return pd.DataFrame({"probabilidad": y_proba, "prediccion": y_pred}, index=df.index)
 
-    # Construimos un dataframe con ambas variables
-    df_resultados = pd.DataFrame(
-        {"probabilidad": y_proba, "abandona": y_pred}, index=df.index
-    )
 
-    return df_resultados
-
+def validar_filas(df: pd.DataFrame) -> None:
+    """Comprueba cada fila con el contrato Paciente; para si alguna no lo cumple."""
+    for pos, (_, fila) in enumerate(df[FEATURES].iterrows()):
+        # Celdas vacías (NaN) -> None, que Pydantic entiende como ausente
+        datos = {col: (None if pd.isna(v) else v) for col, v in fila.items()}
+        try:
+            Paciente(**datos)
+        except ValidationError as e:
+            raise ValueError(f"Fila {pos} no válida:\n{e}") from None
 
 def batch_predict(cfg: dict, entrada: Path, salida: Path) -> pd.DataFrame:
-    """Scoring batch: lee un CSV, predice y guarda el resultado con la versión."""
-    # Cargar modelo y metadatos (load_model), leer el CSV de entrada,
-    # comprobar columnas, unir las predicciones (predict_df) al DataFrame original,
-    # añadir columnas "umbral" y "model_version", guardar en `salida` y devolverlo.
-
-    ## Deserializamos el modelo y cargamos sus metadatos
+    """Scoring batch: lee un CSV, valida, predice y guarda el resultado con la versión."""
+    # Deserializamos el modelo y cargamos sus metadatos
     modelo, metadatos = load_model(cfg)
 
-    # Cargamos los datos
+    # Cargamos los datos y comprobamos que no traen la etiqueta
     df = load_data(entrada, es_entrenamiento=False)
+    if TARGET in df.columns:
+        raise ValueError(
+            f"{entrada.name} contiene la columna '{TARGET}': la etiqueta no debe "
+            "incluirse en los datos de inferencia."
+        )
 
-    # Hacemos la predicción con el modelo
-    umbral = cfg["modelo"]["umbral"]
+    # Validamos todas las filas antes de predecir
+    validar_filas(df)
+
+    # Umbral guardado al entrenar (no el del dev.yaml, por si se cambió después)
+    umbral = metadatos["umbral"]
     df_prediccion = predict_df(model=modelo, df=df, umbral=umbral)
 
-    # Creamos el diccionario
+    # Unimos predicciones a los datos de entrada: misma fila, mismo orden
     df_resultado = df.join(df_prediccion)
     df_resultado["umbral"] = umbral
     df_resultado["model_version"] = metadatos["model_version"]
 
-    # Verificamos si salida existe
     salida.parent.mkdir(parents=True, exist_ok=True)
     df_resultado.to_csv(salida, index=False)
-
-    print(
-        f"El resultado de las predicciones son {len(df_resultado)} usuarios "
-        "con predicción de si abandonan o no"
-    )
-
+    print(f"Modelo v{metadatos['model_version']}: {len(df_resultado)} pacientes predichos")
     return df_resultado
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Predicción batch sobre un CSV")
     parser.add_argument("--entorno", default=None)
-    parser.add_argument("--input", default="data/churn_nuevos.csv")
+    parser.add_argument("--input", default="data/ejemplos/pacientes_nuevos.csv")
     parser.add_argument("--output", default="reports/predicciones.csv")
     args = parser.parse_args()
     cfg = load_config(args.entorno)
-    df_resultado = batch_predict(
-        cfg, resolve_path(args.input), resolve_path(args.output)
-    )
+    try:
+        df_resultado = batch_predict(
+            cfg, resolve_path(args.input), resolve_path(args.output)
+        )
+    except (FileNotFoundError, ValueError) as e:
+        
+        raise SystemExit(f"Error: {e}") from None
 
-    print(df_resultado)
+    print(df_resultado.to_string())
 
 
 if __name__ == "__main__":
