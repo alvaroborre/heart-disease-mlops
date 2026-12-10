@@ -73,13 +73,11 @@ if enviado:
         # Mostramos un error si la respuesta no cumple con el contrato
         st.error("No se puede conectar con la API. Comprueba API_URL y el servicio.")
     else:
-
         # Intentamos validar la respuesta de la API con el esquema Prediccion
         try:
             # Validamos la respuesta JSON de la API con el esquema Prediccion
             resultado = Prediccion.model_validate(response.json())
         except (requests.exceptions.JSONDecodeError, ValidationError):
-
             # Mostramos un error si la respuesta no cumple con el contrato
             st.error(
                 "Respuesta incompatible con el contrato. No se muestra predicción."

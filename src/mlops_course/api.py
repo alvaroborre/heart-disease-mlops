@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
     """
     # El bloque anterior a `yield` se ejecuta al arrancar y el posterior,
     # al cerrar la aplicación. Así el modelo no se carga en cada petición.
-   
+
     # Cargamos la configuración y el modelo al arrancar la API
     cfg = load_config()
     modelo, metadatos = load_model(cfg)
@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
     estado.update(
         modelo=modelo,
         umbral=metadatos["umbral"],
-        model_version=metadatos["model_version"]
+        model_version=metadatos["model_version"],
     )
 
     print(f"Cargado modelo: {estado['model_version']} con umbral {estado['umbral']}")
@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
     # Cede el control a FastAPI mientras la aplicación está activa
     # El control se cede a FastAPI hasta que la aplicación se cierre
     yield
-    
+
     # Evita conservar referencias al modelo después de cerrar la API.
     estado.clear()
 
@@ -99,6 +99,6 @@ def predict(cliente: Cliente) -> Prediccion:
         abandona=int(df_prediccion["abandona"].iloc[0]),
         probabilidad=float(df_prediccion["probabilidad"].iloc[0]),
         umbral=float(estado["umbral"]),
-        model_version=estado["model_version"]
+        model_version=estado["model_version"],
     )
     return resultado

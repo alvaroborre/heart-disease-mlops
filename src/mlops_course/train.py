@@ -1,4 +1,4 @@
-"""Entrenamiento del modelo de abandono.
+"""Entrenamiento del modelo de enfermedad cardíaca.
 
 Uso (desde la raíz del proyecto):
 
@@ -20,15 +20,15 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 from sklearn.metrics import (
+    ConfusionMatrixDisplay,
     accuracy_score,
+    confusion_matrix,
     f1_score,
     precision_score,
     recall_score,
     roc_auc_score,
-    confusion_matrix,
-    ConfusionMatrixDisplay,
 )
-from sklearn.model_selection import GridSearchCV, StratifiedKFold
+from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 
 from mlops_course.config import load_config, resolve_path, tracking_uri
@@ -37,22 +37,72 @@ from mlops_course.models import build_pipeline
 from mlops_course.visualization import plot_confusion_matrix
 
 
-def evaluate(model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float) -> dict:
-    """Métricas de clasificación con el umbral de decisión configurado."""
-    # Calcular la probabilidad de la clase 1 con predict_proba, aplicar el
-    # umbral y devolver un dict con roc_auc, f1, precision, recall y accuracy.
-    y_prob = model.predict_proba(X)[:,1]
+def metricas_desde_proba(y, y_prob, umbral: float) -> dict:
+    """Métricas a partir de probabilidades, aplicando el umbral de decisión."""
     y_pred = (y_prob >= umbral).astype(int)
-
-    dict_metricas = {
-        "roc_auc" : roc_auc_score(y, y_prob),
-        "f1" : f1_score(y, y_pred),
-        "precision" : precision_score(y, y_pred, zero_division=0),
-        "recall" : recall_score(y, y_pred),
-        "accuracy" : accuracy_score(y, y_pred)
+    return {
+        "roc_auc": roc_auc_score(y, y_prob),
+        "f1": f1_score(y, y_pred, zero_division=0),
+        "precision": precision_score(y, y_pred, zero_division=0),
+        "recall": recall_score(y, y_pred),
+        "accuracy": accuracy_score(y, y_pred),
     }
 
-    return dict_metricas
+
+def evaluate(model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float) -> dict:
+    """Métricas de un modelo ya entrenado (sobre test)."""
+    return metricas_desde_proba(y, model.predict_proba(X)[:, 1], umbral)
+
+
+
+def cv_metricas(
+    model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float, cfg: dict
+) -> dict:
+    """Métricas con validación cruzada estratificada solo sobre train.
+
+    cross_val_predict entrena el modelo k veces (una por fold) y devuelve,
+    para cada fila de train, la probabilidad que le dio el modelo que no la
+    vio al entrenar. Con esas probabilidades calculamos las métricas.
+    """
+    cv = StratifiedKFold(
+        n_splits=cfg["busqueda"]["cv"], shuffle=True, random_state=cfg["semilla"]
+    )
+    y_prob = cross_val_predict(model, X, y, cv=cv, method="predict_proba")[:, 1]
+    return metricas_desde_proba(y, y_prob, umbral)
+
+
+def comparar(
+    cfg: dict, X_train: pd.DataFrame, y_train: pd.Series, umbral: float
+) -> pd.DataFrame:
+    """Evalúa la línea base y cada candidato con CV en train (sin tocar test).
+
+    Cada configuración es una ejecución de MLflow. No se guarda ningún modelo:
+    sirve para escoger modelo a incluir en `modelo` del dev.yaml.
+    """
+    mlflow.set_tracking_uri(tracking_uri(cfg))
+    mlflow.set_experiment(cfg["mlflow"]["experimento"])
+
+    filas = []
+    for cand in [cfg["baseline"], *cfg["candidatos"]]:
+        modelo = build_pipeline(cand["tipo"], cand["parametros"])
+        metricas = {
+            f"cv_{k}": v
+            for k, v in cv_metricas(modelo, X_train, y_train, umbral, cfg).items()
+        }
+        with mlflow.start_run(run_name=cand["nombre"]):
+            mlflow.log_params({"tipo": cand["tipo"], **cand["parametros"]})
+            mlflow.log_param("umbral", umbral)
+            mlflow.log_metrics(metricas)
+            mlflow.set_tags({"entorno": cfg["entorno"], "rol": "comparacion"})
+        filas.append({"nombre": cand["nombre"], **metricas})
+
+    tabla = pd.DataFrame(filas).set_index("nombre").round(4)
+    ruta = resolve_path("reports/comparacion_cv.csv")
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tabla.to_csv(ruta)
+    print(tabla.to_string())
+    print(f"Tabla guardada en {ruta}")
+    return tabla
 
 
 def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> None:
@@ -70,7 +120,7 @@ def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> Non
 
     with ruta_metadatos.open("w", encoding="utf-8") as f:
         json.dump(metadatos, f, indent=2, ensure_ascii=False)
-    
+
     print(f"Modelo guardado en {ruta_modelo} y metadatos en {ruta_metadatos}")
 
 
@@ -96,19 +146,24 @@ def search(cfg: dict, train: pd.DataFrame) -> tuple[Pipeline, dict, float]:
         estimator=modelo,
         param_grid=busqueda["param_grid"],
         scoring=busqueda["scoring"],
-        #cv=busqueda["cv"],
-        cv=StratifiedKFold(n_splits=busqueda["cv"], shuffle=True, random_state=cfg["semilla"]),
-        n_jobs=-1
+        # cv=busqueda["cv"],
+        cv=StratifiedKFold(
+            n_splits=busqueda["cv"], shuffle=True, random_state=cfg["semilla"]
+        ),
+        n_jobs=-1,
     )
 
     grid_search.fit(X_train, y_train)
 
     # Mostramos los resultados y los devolvemos
-    print(f"Mejor resultado de {busqueda["scoring"]}: {grid_search.best_score_:.4f}")
+    print(f"Mejor resultado de {busqueda['scoring']}: {grid_search.best_score_:.4f}")
     print(f"Mejores hiperparámetros: {grid_search.best_params_}")
 
-    return grid_search.best_estimator_, grid_search.best_params_, grid_search.best_score_
-    
+    return (
+        grid_search.best_estimator_,
+        grid_search.best_params_,
+        grid_search.best_score_,
+    )
 
 
 def log_to_mlflow(
@@ -118,7 +173,7 @@ def log_to_mlflow(
     metricas: dict[str, float],
     X_ejemplo: pd.DataFrame,
     run_name: str,
-    lista_graficos: list
+    lista_graficos: list,
 ) -> tuple[str, str]:
     """Registra parámetros, métricas y modelo. Devuelve (run_id, versión registrada)."""
     # TODO S2: set_tracking_uri(tracking_uri(cfg)), set_experiment, y dentro de
@@ -126,11 +181,12 @@ def log_to_mlflow(
     # log_metrics, log_dict(cfg, "config.yaml") y mlflow.sklearn.log_model(...,
     # name="model", input_example=X_ejemplo, registered_model_name=...,
     # serialization_format="cloudpickle"). Devolver (run_id, versión registrada).
-    
+
     # Indicamos cuál es la BBDD a utilizar de MLflow
     mlflow.set_tracking_uri(tracking_uri(cfg))
 
-    # Seteamos el experimento (proyecto, caso de uso, etc. Ejemplo: iris, churn, lo que sea)
+    # Seteamos el experimento (proyecto, caso de uso, etc. Ejemplo: iris, churn
+    # lo que sea)
     # sobre el que vamos a trabajar
     mlflow.set_experiment(cfg["mlflow"]["experimento"])
 
@@ -138,7 +194,7 @@ def log_to_mlflow(
     with mlflow.start_run(run_name=run_name) as run:
         # Hiperparámetros y otros valores de configuración
         mlflow.log_params(params)
-        mlflow.log_param("umbral", cfg["modelo"]["umbral"]),
+        (mlflow.log_param("umbral", cfg["modelo"]["umbral"]),)
 
         # Guardamos las métricas
         mlflow.log_metrics(metricas)
@@ -152,51 +208,54 @@ def log_to_mlflow(
             name="model",
             input_example=X_ejemplo,
             registered_model_name=cfg["mlflow"]["modelo_registrado"],
-            serialization_format="cloudpickle"
+            serialization_format="cloudpickle",
         )
 
+
         # Registramos la matriz de confusión
+        resolve_path(cfg["artefactos"]["dir"]).mkdir(parents=True, exist_ok=True)
         for grafico in lista_graficos:
             # Generamos la ruta completa donde se guardará la imagen del gráfico
             ruta_imagen = resolve_path(f"artifacts/{grafico['nombre']}")
 
-            # Guardamos la figura en la ruta generada 
+            # Guardamos la figura en la ruta generada
             if grafico["formato"] == "png":
-                grafico["archivo"].savefig(ruta_imagen)      # Matplotlib
+                grafico["objeto_python"].savefig(ruta_imagen)  # Matplotlib
             elif grafico["formato"] == "html":
-                grafico["objeto_python"].write_html(ruta_imagen)   # Plotlygrafico["archivo"].savefig(ruta_imagen)
+                grafico["objeto_python"].write_html(
+                    ruta_imagen
+                )  # Plotlygrafico["archivo"].savefig(ruta_imagen)
 
             mlflow.log_figure(grafico["objeto_python"], f"graficos/{grafico['nombre']}")
 
         # Guardamos la estructura del dataset (aparecerá en el apartado Dataset)
         dataset = mlflow.data.from_pandas(X_ejemplo)
         mlflow.log_input(dataset, context="training")
-        
+
         # Guardamos una foto de los datos tanto en Parquet como CSV
         # Se verán en "Artifacts"
-        mlflow.log_table(X_ejemplo, "datasets/muestra_churn.parquet")
-        mlflow.log_artifact("./data/churn.csv", "datasets")
-        
+        mlflow.log_table(X_ejemplo, "datasets/muestra_train.parquet")
+        mlflow.log_artifact(resolve_path(cfg["datos"]["ruta"]), "datasets")
+
         # Etiquetamos la ejecución
-        mlflow.set_tags({
-            "entorno" : cfg["entorno"],
-            "tipo" : cfg["modelo"]["tipo"]
-        })
-    
+        mlflow.set_tags({"entorno": cfg["entorno"], "tipo": cfg["modelo"]["tipo"]})
+
     # Obtenemos el run_id y la versión registrada
     run_id = run.info.run_id
     version = model_info.registered_model_version
-    
+
     return run_id, version
 
-def generar_matriz_confusion_png(y_true, y_pred, labels=[0, 1], porcentajes=False):
+
+def generar_matriz_confusion_png(y_true, y_pred, labels=(0, 1), porcentajes=False):
     """Genera y muestra una matriz de confusión.
 
     Args:
         y_true (_type_): Valores verdaderos.
         y_pred (_type_): Valores predichos.
-        labels (list, optional): Etiquetas de las clases. Defaults to [0, 1].
-        porcentajes (bool, optional): Si es True, normaliza la matriz a porcentajes. Defaults to False.
+        labels (tuple, optional): Etiquetas de las clases. Defaults to (0, 1).
+        porcentajes (bool, optional): Si es True, normaliza la matriz a porcentajes.
+        Defaults to False.
 
     Returns:
         ConfusionMatrixDisplay: Objeto de visualización de la matriz de confusión.
@@ -216,31 +275,36 @@ def generar_matriz_confusion_png(y_true, y_pred, labels=[0, 1], porcentajes=Fals
     fig = Figure()
     ax = fig.subplots()
     disp.plot(ax=ax, cmap=plt.cm.Blues)
-    
+
     return fig
 
 
 def main() -> None:
 
     # Generamos los diferentes argumentos que recibirá nuestro script
-    print('hola clase!! :)')
-    parser = argparse.ArgumentParser(description="Entrena el modelo de abandono")
+    parser = argparse.ArgumentParser(description="Entrena el modelo de enfermedad cardiaca")
     parser.add_argument("--entorno", default=None, help="dev | preprod (o APP_ENV)")
     parser.add_argument("--busqueda", action="store_true", help="GridSearchCV acotado")
+    parser.add_argument("--comparar", action="store_true", help="compara baseline y candidatos con CV")
     args = parser.parse_args()
 
     # Cargar la configuración
     cfg = load_config(args.entorno)
     print(f"El parametro es: {args.busqueda}")
 
-    # Cargar los datos y dividir en train, validación y test
+    # Cargar los datos y dividir en train y test (partición 80/20)
     df = load_data(resolve_path(cfg["datos"]["ruta"]), es_entrenamiento=True)
-    train, val, test = split_data(
-        df, test_size=cfg["datos"]["test_size"], val_size=cfg["datos"]["val_size"], semilla=cfg["semilla"]
+    train, test = split_data(
+        df, test_size=cfg["datos"]["test_size"], semilla=cfg["semilla"]
     )
-    print(f"Filas -> train: {len(train)}, validación: {len(val)}, test: {len(test)}")
+    print(f"Filas -> train: {len(train)}, test: {len(test)}")
     X_train, y_train = x_y(train)
+    X_test, y_test = x_y(test)
     umbral = cfg["modelo"]["umbral"]
+    
+    if args.comparar:
+        comparar(cfg, X_train, y_train, umbral)
+        return
 
     if args.busqueda:
         model, params, cv_score = search(cfg, train)
@@ -249,41 +313,66 @@ def main() -> None:
         model = build_pipeline(cfg["modelo"]["tipo"], cfg["modelo"]["parametros"])
         model.fit(X_train, y_train)
         params = cfg["modelo"]["parametros"]
-        run_name = "prueba_3"
+        run_name = cfg["modelo"]["tipo"]
         cv_score = None
 
-    metricas = {f"val_{k}": v for k, v in evaluate(model, *x_y(val), umbral).items()}
+    # Métricas de CV en train: son las que usaremos para comparar y elegir
+    metricas = {
+        f"cv_{k}": v
+        for k, v in cv_metricas(model, X_train, y_train, umbral, cfg).items()
+    }
     # El test se mira una vez, con el modelo ya elegido; no se usa para seleccionar.
-    metricas |= {f"test_{k}": v for k, v in evaluate(model, *x_y(test), umbral).items()}
+    metricas |= {
+        f"test_{k}": v for k, v in evaluate(model, X_test, y_test, umbral).items()
+    }
     if cv_score is not None:
         metricas["cv_mejor_score"] = cv_score
     for nombre, valor in metricas.items():
         print(f"  {nombre}: {valor:.4f}")
 
-    # Obtenemos el conjunto de datos de validación separado en X e y
-    X_val, y_val = x_y(val)
 
-    # Predecimos con el conjunto de datos de validación
-    y_val_pred = (model.predict_proba(X_val)[:, 1] >= umbral).astype(int)
+    # Predecimos con el conjunto de datos de test
+    y_test_pred = (model.predict_proba(X_test)[:, 1] >= umbral).astype(int)
 
-    # Generamos la matriz de confusión para la validación
-    # Usamos la función de la matriz de confusión que hemos hecho en clase y genera archivos PNG
-    matriz_confusion_png = generar_matriz_confusion_png(y_val, y_val_pred)
-    matriz_confusion_porcentajes_png = generar_matriz_confusion_png(y_val, y_val_pred, porcentajes=True)
+    # Generamos la matriz de confusión para test
+    matriz_confusion_png = generar_matriz_confusion_png(y_test, y_test_pred)
+    matriz_confusion_porcentajes_png = generar_matriz_confusion_png(
+        y_test, y_test_pred, porcentajes=True
+    )
 
-    # Usamos la función que está en el módulo visualization.py que genera las matrices con Plotly
+    # Usamos la función que está en el módulo visualization.py que genera las matrices
+    # con Plotly
     # Estas matrices se generan en HTML (son interactivas)
-    matriz_confusion_html = plot_confusion_matrix(y_val, y_val_pred)
-    matriz_confusion_porcentajes_html = plot_confusion_matrix(y_val, y_val_pred, normalize='true')
+    matriz_confusion_html = plot_confusion_matrix(y_test, y_test_pred)
+    matriz_confusion_porcentajes_html = plot_confusion_matrix(
+        y_test, y_test_pred, normalize="true"
+    )
 
     lista_graficos = [
-        {"nombre": "matriz_confusion.png", "formato": "png", "objeto_python": matriz_confusion_png},
-        {"nombre": "matriz_confusion_porcentajes.png", "formato": "png", "objeto_python": matriz_confusion_porcentajes_png},
-        {"nombre": "matriz_confusion.html", "formato": "html", "objeto_python": matriz_confusion_html},
-        {"nombre": "matriz_confusion_porcentajes.html", "formato": "html", "objeto_python": matriz_confusion_porcentajes_html},
+        {
+            "nombre": "matriz_confusion.png",
+            "formato": "png",
+            "objeto_python": matriz_confusion_png,
+        },
+        {
+            "nombre": "matriz_confusion_porcentajes.png",
+            "formato": "png",
+            "objeto_python": matriz_confusion_porcentajes_png,
+        },
+        {
+            "nombre": "matriz_confusion.html",
+            "formato": "html",
+            "objeto_python": matriz_confusion_html,
+        },
+        {
+            "nombre": "matriz_confusion_porcentajes.html",
+            "formato": "html",
+            "objeto_python": matriz_confusion_porcentajes_html,
+        },
     ]
 
-    # Registramos el modelo y sus métricas en MLflow, obteniendo el run_id y la versión del modelo.
+    # Registramos el modelo y sus métricas en MLflow, obteniendo el run_id y la versión
+    # del modelo.
     run_id, version = log_to_mlflow(
         cfg,
         model,
@@ -291,7 +380,7 @@ def main() -> None:
         metricas,
         X_train.head(5),
         run_name,
-        lista_graficos=lista_graficos
+        lista_graficos=lista_graficos,
     )
 
     metadatos = {
@@ -310,22 +399,23 @@ def main() -> None:
     # Cargamos el modelo ya serializado, hay dos opciones
     ## Opción 1:
     ## Recargar el artefacto con joblib.load y comprobar con np.allclose
-    ## que predict_proba sobre validación coincide con el modelo en memoria.
+    ## que predict_proba sobre test coincide con el modelo en memoria.
     ruta_modelo = resolve_path(cfg["artefactos"]["modelo"])
     modelo_recuperado = joblib.load(ruta_modelo)
-    assert np.allclose(modelo_recuperado.predict_proba(X_val), model.predict_proba(X_val))
-    
+    assert np.allclose(
+        modelo_recuperado.predict_proba(X_test), model.predict_proba(X_test)
+    )
+
     ## Opción 2:
     ## Recuperamos el modelo de aquellos que se ha registrado en MLflow
     modelo_recuperado = mlflow.sklearn.load_model(
         f"models:/{cfg['mlflow']['modelo_registrado']}/{version}"
     )
-    assert np.allclose(modelo_recuperado.predict_proba(X_val), model.predict_proba(X_val))
+    assert np.allclose(
+        modelo_recuperado.predict_proba(X_test), model.predict_proba(X_test)
+    )
 
-    # Hacemos la predicción sobre el conjunto de validación con el modelo recuperado
-    df_resultado_val = modelo_recuperado.predict(X_val)
-    print(df_resultado_val)
-    print(f"Modelo del run {run_id} recuperado y verificado.")
+
 
 if __name__ == "__main__":
     main()

@@ -17,7 +17,7 @@ import mlflow.sklearn
 import pandas as pd
 
 from mlops_course.config import load_config, resolve_path, tracking_uri
-from mlops_course.data import load_data, FEATURES
+from mlops_course.data import FEATURES, load_data
 
 
 def load_model(cfg: dict) -> tuple[Any, dict]:
@@ -45,11 +45,12 @@ def load_model(cfg: dict) -> tuple[Any, dict]:
 
     if not ruta_metadatos.exists():
         raise FileNotFoundError(
-            f"No existe {ruta_metadatos}. Para ello tienes que entrenar antes un modelo y generar sus metadatos."
+            f"No existe {ruta_metadatos}. Para ello tienes que entrenar antes un "
+            "modelo y generar sus metadatos."
         )
 
     with ruta_metadatos.open("r", encoding="utf-8") as f:
-            metadatos = json.load(f)
+        metadatos = json.load(f)
 
     return modelo, metadatos
 
@@ -72,10 +73,9 @@ def predict_df(model, df: pd.DataFrame, umbral: float) -> pd.DataFrame:
     y_pred = (y_proba >= umbral).astype(int)
 
     # Construimos un dataframe con ambas variables
-    df_resultados = pd.DataFrame({
-        "probabilidad" : y_proba,
-        "abandona" : y_pred
-    }, index=df.index)
+    df_resultados = pd.DataFrame(
+        {"probabilidad": y_proba, "abandona": y_pred}, index=df.index
+    )
 
     return df_resultados
 
@@ -93,19 +93,22 @@ def batch_predict(cfg: dict, entrada: Path, salida: Path) -> pd.DataFrame:
     df = load_data(entrada, es_entrenamiento=False)
 
     # Hacemos la predicción con el modelo
-    umbral=cfg["modelo"]["umbral"]
+    umbral = cfg["modelo"]["umbral"]
     df_prediccion = predict_df(model=modelo, df=df, umbral=umbral)
-    
-    # Creamos el diccionario 
+
+    # Creamos el diccionario
     df_resultado = df.join(df_prediccion)
-    df_resultado['umbral'] = umbral
-    df_resultado['model_version'] = metadatos["model_version"]
+    df_resultado["umbral"] = umbral
+    df_resultado["model_version"] = metadatos["model_version"]
 
     # Verificamos si salida existe
     salida.parent.mkdir(parents=True, exist_ok=True)
     df_resultado.to_csv(salida, index=False)
 
-    print(f"El resultado de las predicciones son {len(df_resultado)} usuarios con predicción de si abandonan o no")
+    print(
+        f"El resultado de las predicciones son {len(df_resultado)} usuarios "
+        "con predicción de si abandonan o no"
+    )
 
     return df_resultado
 
@@ -117,9 +120,12 @@ def main() -> None:
     parser.add_argument("--output", default="reports/predicciones.csv")
     args = parser.parse_args()
     cfg = load_config(args.entorno)
-    df_resultado = batch_predict(cfg, resolve_path(args.input), resolve_path(args.output))
+    df_resultado = batch_predict(
+        cfg, resolve_path(args.input), resolve_path(args.output)
+    )
 
     print(df_resultado)
+
 
 if __name__ == "__main__":
     main()

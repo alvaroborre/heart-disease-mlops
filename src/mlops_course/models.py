@@ -8,20 +8,21 @@ no está soportado. No hace falta una jerarquía de clases para esto.
 from typing import Any
 
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import GradientBoostingClassifier
-
+from sklearn.impute import SimpleImputer
+from sklearn.dummy import DummyClassifier
 
 from mlops_course.data import CATEGORIAS, CATEGORICAS, NUMERICAS
 
 ESTIMADORES = {
     "regresion_logistica": LogisticRegression,
     "random_forest": RandomForestClassifier,
-    "decision_tree" : DecisionTreeClassifier
+    "decision_tree": DecisionTreeClassifier,
+    "dummy": DummyClassifier
 }
 
 
@@ -37,21 +38,33 @@ def build_estimator(tipo: str, parametros: dict[str, Any] | None = None):
 def build_pipeline(tipo: str, parametros: dict[str, Any] | None = None) -> Pipeline:
     """Preprocesamiento + clasificador en un único objeto.
 
-    Al estar dentro del pipeline, escalado y one-hot se ajustan solo con los datos
-    de `fit` (train), lo que evita fuga de información hacia validación/test.
+    Imputación, escalado y one-hot están dentro del pipeline, así que se
+    ajustan solo con los datos de `fit` (train): no hay fuga hacia test.
     """
-    #   - ColumnTransformer con StandardScaler para NUMERICAS y OneHotEncoder
-    #     (categories=[CATEGORIAS[c] for c in CATEGORICAS], handle_unknown="ignore")
-    #     para CATEGORICAS.
-    #   - Pipeline con los pasos "preprocesado" y "clasificador"
-    #     (usa build_estimator(tipo, parametros)).
-    preprocesamiento = ColumnTransformer(
+    #   al tener ausentes en 'ca' y 'thal', hay que imputar antes de StandarScaler
+    # y OneHotEncoder
+    numericas = Pipeline(                                   
         [
-            ("numericas", StandardScaler(), NUMERICAS),
-            ("categoricas", OneHotEncoder(
-                categories=[CATEGORIAS[c] for c in CATEGORICAS],
-                handle_unknown="ignore"
-            ), CATEGORICAS),
+            ("imputar", SimpleImputer(strategy="median")), 
+            ("escalar", StandardScaler()),                  
+        ]
+    )
+    categoricas = Pipeline(                                 
+        [
+            ("imputar", SimpleImputer(strategy="most_frequent")),  
+            (
+                "codificar",
+                OneHotEncoder(                              
+                    categories=[[float(v) for v in CATEGORIAS[c]] for c in CATEGORICAS],
+                    handle_unknown="ignore",
+                ),
+            ),
+        ]
+    )
+    preprocesamiento = ColumnTransformer(                   
+        [                                                   
+            ("numericas", numericas, NUMERICAS),            
+            ("categoricas", categoricas, CATEGORICAS),
         ]
     )
 

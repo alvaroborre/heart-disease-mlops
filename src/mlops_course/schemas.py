@@ -33,10 +33,14 @@ class Cliente(BaseModel):
 
     # Features del cliente que se usarán como entrada del modelo
     antiguedad_meses: int = Field(ge=0, le=120, description="Meses como cliente")
-    cuota_mensual: float = Field(gt=0, le=500, allow_inf_nan=False, description="Cuota mensual del cliente")
+    cuota_mensual: float = Field(
+        gt=0, le=500, allow_inf_nan=False, description="Cuota mensual del cliente"
+    )
     tipo_contrato: Literal["mensual", "anual", "bianual"]
     tipo_internet: Literal["dsl", "fibra", "sin_internet"]
-    metodo_pago: Literal["cheque_electronico", "cheque_postal", "transferencia", "tarjeta"]
+    metodo_pago: Literal[
+        "cheque_electronico", "cheque_postal", "transferencia", "tarjeta"
+    ]
 
 
 class Prediccion(BaseModel):
@@ -50,8 +54,8 @@ class Prediccion(BaseModel):
     # Una versión no vacía permite identificar qué modelo generó la respuesta.
     model_version: int
 
-class Persona(BaseModel):
 
+class Persona(BaseModel):
     nombre: str
     edad: int = Field(ge=0, le=120)
     altura: float
