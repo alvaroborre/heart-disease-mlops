@@ -13,7 +13,7 @@ modelo:
   parametros:
     C: 1.0
     max_iter: 1200
-  umbral: 0.5
+  umbral: 0.45                     # elegido con CV en train
 
 
 baseline:                  # línea base

@@ -105,6 +105,45 @@ def comparar(
     return tabla
 
 
+def tabla_umbrales(
+    cfg: dict, X_train: pd.DataFrame, y_train: pd.Series
+) -> pd.DataFrame:
+    """Recall, precisión y errores para varios umbrales, con CV en train.
+
+    Cada probabilidad la calcula un modelo que no vio esa fila (out-of-fold),
+    así que elegimos el umbral sin mirar el test.
+    """
+    modelo = build_pipeline(cfg["modelo"]["tipo"], cfg["modelo"]["parametros"])
+    cv = StratifiedKFold(
+        n_splits=cfg["busqueda"]["cv"], shuffle=True, random_state=cfg["semilla"]
+    )
+    y_prob = cross_val_predict(
+        modelo, X_train, y_train, cv=cv, method="predict_proba"
+    )[:, 1]
+
+    filas = []
+    for umbral in [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]:
+        y_pred = (y_prob >= umbral).astype(int)
+        tn, fp, fn, tp = confusion_matrix(y_train, y_pred, labels=[0, 1]).ravel()
+        filas.append(
+            {
+                "umbral": umbral,
+                "recall": recall_score(y_train, y_pred),
+                "precision": precision_score(y_train, y_pred, zero_division=0),
+                "f1": f1_score(y_train, y_pred, zero_division=0),
+                "falsos_negativos": int(fn),
+                "falsos_positivos": int(fp),
+            }
+        )
+
+    tabla = pd.DataFrame(filas).set_index("umbral").round(3)
+    ruta = resolve_path("reports/umbrales_cv.csv")
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tabla.to_csv(ruta)
+    print(tabla.to_string())
+    print(f"Tabla guardada en {ruta}")
+    return tabla
+
 def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> None:
     """Guarda el pipeline (joblib) y sus metadatos (JSON) en `artifacts/`."""
     # Crear la carpeta si no existe, guardar el modelo con joblib.dump en
@@ -286,6 +325,7 @@ def main() -> None:
     parser.add_argument("--entorno", default=None, help="dev | preprod (o APP_ENV)")
     parser.add_argument("--busqueda", action="store_true", help="GridSearchCV acotado")
     parser.add_argument("--comparar", action="store_true", help="compara baseline y candidatos con CV")
+    parser.add_argument("--umbrales", action="store_true", help="tabla de umbrales con CV en train")
     args = parser.parse_args()
 
     # Cargar la configuración
@@ -304,6 +344,10 @@ def main() -> None:
     
     if args.comparar:
         comparar(cfg, X_train, y_train, umbral)
+        return
+
+    if args.umbrales:
+        tabla_umbrales(cfg, X_train, y_train)
         return
 
     if args.busqueda:
