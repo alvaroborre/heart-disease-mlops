@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any
 
 import joblib
+import subprocess
 import matplotlib.pyplot as plt
 import mlflow
 import mlflow.sklearn
@@ -32,7 +33,7 @@ from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_pre
 from sklearn.pipeline import Pipeline
 
 from mlops_course.config import load_config, resolve_path, tracking_uri
-from mlops_course.data import load_data, split_data, x_y
+from mlops_course.data import load_data, split_data, verificar_hash, x_y
 from mlops_course.models import build_pipeline
 from mlops_course.visualization import plot_confusion_matrix
 
@@ -162,6 +163,25 @@ def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> Non
 
     print(f"Modelo guardado en {ruta_modelo} y metadatos en {ruta_metadatos}")
 
+
+def git_info() -> dict:
+    """Commit actual y si hay cambios sin commitear (None si no hay Git)."""
+
+    def ejecutar(*args: str) -> str | None:
+        try:
+            salida = subprocess.run(
+                ["git", *args], capture_output=True, text=True, check=True
+            )
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return salida.stdout.strip()
+
+    commit = ejecutar("rev-parse", "HEAD")
+    cambios = ejecutar("status", "--porcelain", "--untracked-files=no")
+    return {
+        "commit": commit,
+        "cambios_sin_commit": bool(cambios) if cambios is not None else None,
+    }
 
 def search(cfg: dict, train: pd.DataFrame) -> tuple[Pipeline, dict, float]:
     """Búsqueda acotada de hiperparámetros con validación cruzada SOLO sobre train."""
@@ -330,6 +350,10 @@ def main() -> None:
 
     # Cargar la configuración
     cfg = load_config(args.entorno)
+    info_datos = verificar_hash(
+    resolve_path(cfg["datos"]["ruta"]), resolve_path(cfg["datos"]["metadatos"])
+    )
+    print(f"Datos {info_datos['version']} verificados (sha256 {info_datos['sha256'][:12]}...)")
     print(f"El parametro es: {args.busqueda}")
 
     # Cargar los datos y dividir en train y test (partición 80/20)
@@ -436,6 +460,8 @@ def main() -> None:
         "umbral": umbral,
         "entorno": cfg["entorno"],
         "entrenado_en": datetime.now().isoformat(timespec="seconds"),
+        "datos": info_datos,
+        "codigo": git_info(),
         "metricas": metricas,
     }
     save_artifacts(model, metadatos, cfg)

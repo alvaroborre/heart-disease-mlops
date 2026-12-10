@@ -4,6 +4,7 @@ semilla: 42
 
 datos:
   ruta: data/alt/heart_disease.csv
+  metadatos: data/alt/heart_disease.metadata.json
   target: target
   test_size: 0.2      # fracción reservada para test final (no se usa para elegir hiperparámetros)
 

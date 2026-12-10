@@ -3,6 +3,8 @@
 from pathlib import Path
 
 import pandas as pd
+import hashlib
+import json
 from sklearn.model_selection import train_test_split
 
 NUMERICAS = ["age", "trestbps", "chol", "thalach", "oldpeak"]
@@ -48,6 +50,30 @@ def load_data(ruta: str | Path, es_entrenamiento: bool = True) -> pd.DataFrame:
         )
 
     return df
+
+
+def verificar_hash(ruta_csv: str | Path, ruta_metadatos: str | Path) -> dict:
+    """Comprueba que el CSV es la copia oficial comparando su hash SHA-256.
+
+    Returns:
+        dict con archivo, versión y hash de los datos (para los metadatos).
+
+    Raises:
+        ValueError: si el hash no coincide (el CSV se ha modificado).
+    """
+    meta = json.loads(Path(ruta_metadatos).read_text(encoding="utf-8"))
+    hash_actual = hashlib.sha256(Path(ruta_csv).read_bytes()).hexdigest()
+    if hash_actual != meta["csv_sha256"]:
+        raise ValueError(
+            f"El CSV {ruta_csv} no coincide con la versión {meta['version']}: "
+            f"hash {hash_actual} distinto de {meta['csv_sha256']}"
+        )
+    return {
+        "archivo": Path(ruta_csv).name,
+        "version": meta["version"],
+        "sha256": hash_actual,
+    }
+
 
 def split_data(
     df: pd.DataFrame, test_size: float, semilla: int
