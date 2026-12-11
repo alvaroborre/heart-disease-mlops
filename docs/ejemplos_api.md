@@ -28,7 +28,7 @@ curl -X POST http://127.0.0.1:8000/predict \
 Respuesta (200):
 
 ```json
-{"prediccion": 0, "probabilidad": 0.1655, "umbral": 0.45, "model_version": 5}
+{"prediccion": 0, "probabilidad": 0.1655, "umbral": 0.45, "model_version": 8}
 ```
 
 ## POST /predict: entrada inválida

@@ -163,7 +163,51 @@ métricas de CV de la línea base y los candidatos.
 - el commit de Git con que se entrenó;
 - las métricas de CV y de test.
 
-## 6. Decisiones, limitación y siguiente paso
+## 6. Inferencia
+
+El batch y la API cargan el mismo artefacto (`artifacts/model.joblib`) y usan el
+umbral guardado en sus metadatos. Las entradas se validan con el esquema `Paciente`
+(`schemas.py`): 13 campos, sin `target`, rangos plausibles y solo códigos válidos.
+
+**Contrato de entrada:** 13 campos obligatorios, sin `target` ni campos extra.
+Numéricas dentro de rangos plausibles (por ejemplo, edad 18–100); categóricas solo con
+los códigos del diccionario (`cp` 1–4, `thal` 3/6/7…). `ca` y `thal` admiten vacío, que
+se imputa.
+
+### Batch
+
+```bash
+uv run python -m mlops_course.predict --input data/ejemplos/pacientes_nuevos.csv --output reports/predicciones.csv
+```
+
+Devuelve cada paciente con `probabilidad`, `prediccion`, `umbral` y `model_version`
+(ver `reports/predicciones.csv`). Con `data/ejemplos/pacientes_con_errores.csv` el lote
+se detiene e indica la fila y el campo no válido. Si no hay modelo entrenado, avisa de
+que hay que ejecutar `train`.
+
+Errores comprensibles:
+
+- Valores no admitidos (`data/ejemplos/pacientes_con_errores.csv`): el lote se
+  detiene e indica la fila y el campo, por ejemplo
+  `Fila 0 no válida: cp — Input should be 1, 2, 3 or 4`.
+- Columna `target` en los datos de inferencia: se rechaza.
+- Modelo no disponible* `Error: No existe .../artifacts/model.joblib. Para ello
+  tienes que entrenar antes un modelo.`
+
+### API HTTP
+
+```bash
+uv run uvicorn mlops_course.api:app --host 127.0.0.1 --port 8000
+```
+
+- `GET /health` → `{"status": "ok", "model_version": 8}`
+- `POST /predict` → clase, probabilidad, umbral y versión del modelo.
+- Entrada inválida → 422 con el campo y el motivo. Sin modelo → 503.
+
+Ejemplos de peticiones y respuestas en `docs/ejemplos_api.md`.
+
+
+## 7. Decisiones, limitación y siguiente paso
 
 **Decisiones principales**
 
@@ -181,7 +225,7 @@ clínica.
 repositorio UCI, por ejemplo, de otro país, para comprobar si generaliza a otra
 población.
 
-## 7. Reparto de responsabilidades
+## 8. Reparto de responsabilidades
 
 | Integrante | Responsabilidades |
 |---|---|
