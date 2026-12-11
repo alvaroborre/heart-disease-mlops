@@ -9,11 +9,11 @@ Uso (desde la raíz del proyecto):
 
 import argparse
 import json
+import subprocess
 from datetime import datetime
 from typing import Any
 
 import joblib
-import subprocess
 import matplotlib.pyplot as plt
 import mlflow
 import mlflow.sklearn
@@ -53,7 +53,6 @@ def metricas_desde_proba(y, y_prob, umbral: float) -> dict:
 def evaluate(model: Pipeline, X: pd.DataFrame, y: pd.Series, umbral: float) -> dict:
     """Métricas de un modelo ya entrenado (sobre test)."""
     return metricas_desde_proba(y, model.predict_proba(X)[:, 1], umbral)
-
 
 
 def cv_metricas(
@@ -118,9 +117,9 @@ def tabla_umbrales(
     cv = StratifiedKFold(
         n_splits=cfg["busqueda"]["cv"], shuffle=True, random_state=cfg["semilla"]
     )
-    y_prob = cross_val_predict(
-        modelo, X_train, y_train, cv=cv, method="predict_proba"
-    )[:, 1]
+    y_prob = cross_val_predict(modelo, X_train, y_train, cv=cv, method="predict_proba")[
+        :, 1
+    ]
 
     filas = []
     for umbral in [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]:
@@ -144,6 +143,7 @@ def tabla_umbrales(
     print(tabla.to_string())
     print(f"Tabla guardada en {ruta}")
     return tabla
+
 
 def save_artifacts(model: Pipeline, metadatos: dict[str, Any], cfg: dict) -> None:
     """Guarda el pipeline (joblib) y sus metadatos (JSON) en `artifacts/`."""
@@ -182,6 +182,7 @@ def git_info() -> dict:
         "commit": commit,
         "cambios_sin_commit": bool(cambios) if cambios is not None else None,
     }
+
 
 def search(cfg: dict, train: pd.DataFrame) -> tuple[Pipeline, dict, float]:
     """Búsqueda acotada de hiperparámetros con validación cruzada SOLO sobre train."""
@@ -270,7 +271,6 @@ def log_to_mlflow(
             serialization_format="cloudpickle",
         )
 
-
         # Registramos la matriz de confusión
         resolve_path(cfg["artefactos"]["dir"]).mkdir(parents=True, exist_ok=True)
         for grafico in lista_graficos:
@@ -341,19 +341,27 @@ def generar_matriz_confusion_png(y_true, y_pred, labels=(0, 1), porcentajes=Fals
 def main() -> None:
 
     # Generamos los diferentes argumentos que recibirá nuestro script
-    parser = argparse.ArgumentParser(description="Entrena el modelo de enfermedad cardiaca")
+    parser = argparse.ArgumentParser(
+        description="Entrena el modelo de enfermedad cardiaca"
+    )
     parser.add_argument("--entorno", default=None, help="dev | preprod (o APP_ENV)")
     parser.add_argument("--busqueda", action="store_true", help="GridSearchCV acotado")
-    parser.add_argument("--comparar", action="store_true", help="compara baseline y candidatos con CV")
-    parser.add_argument("--umbrales", action="store_true", help="tabla de umbrales con CV en train")
+    parser.add_argument(
+        "--comparar", action="store_true", help="compara baseline y candidatos con CV"
+    )
+    parser.add_argument(
+        "--umbrales", action="store_true", help="tabla de umbrales con CV en train"
+    )
     args = parser.parse_args()
 
     # Cargar la configuración
     cfg = load_config(args.entorno)
     info_datos = verificar_hash(
-    resolve_path(cfg["datos"]["ruta"]), resolve_path(cfg["datos"]["metadatos"])
+        resolve_path(cfg["datos"]["ruta"]), resolve_path(cfg["datos"]["metadatos"])
     )
-    print(f"Datos {info_datos['version']} verificados (sha256 {info_datos['sha256'][:12]}...)")
+    print(
+        f"Datos {info_datos['version']} verificados (sha256 {info_datos['sha256'][:12]}...)"
+    )
     print(f"El parametro es: {args.busqueda}")
 
     # Cargar los datos y dividir en train y test (partición 80/20)
@@ -365,7 +373,7 @@ def main() -> None:
     X_train, y_train = x_y(train)
     X_test, y_test = x_y(test)
     umbral = cfg["modelo"]["umbral"]
-    
+
     if args.comparar:
         comparar(cfg, X_train, y_train, umbral)
         return
@@ -397,7 +405,6 @@ def main() -> None:
         metricas["cv_mejor_score"] = cv_score
     for nombre, valor in metricas.items():
         print(f"  {nombre}: {valor:.4f}")
-
 
     # Predecimos con el conjunto de datos de test
     y_test_pred = (model.predict_proba(X_test)[:, 1] >= umbral).astype(int)
@@ -484,7 +491,6 @@ def main() -> None:
     assert np.allclose(
         modelo_recuperado.predict_proba(X_test), model.predict_proba(X_test)
     )
-
 
 
 if __name__ == "__main__":

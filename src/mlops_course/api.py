@@ -44,11 +44,13 @@ async def lifespan(app: FastAPI):
 
     else:
         estado.update(
-        modelo=modelo,
+            modelo=modelo,
             umbral=metadatos["umbral"],
             model_version=metadatos["model_version"],
         )
-        print(f"Cargado modelo: {estado['model_version']} con umbral {estado['umbral']}")
+        print(
+            f"Cargado modelo: {estado['model_version']} con umbral {estado['umbral']}"
+        )
 
     # Cede el control a FastAPI mientras la aplicación está activa
     # El control se cede a FastAPI hasta que la aplicación se cierre
@@ -90,7 +92,10 @@ def predict(paciente: Paciente) -> Prediccion:
     """
     # Comprobamos si el modelo está cargado en el estado compartido
     if "modelo" not in estado:
-        raise HTTPException(status_code=503, detail=estado.get("error_carga", "Modelo no disponible"),)
+        raise HTTPException(
+            status_code=503,
+            detail=estado.get("error_carga", "Modelo no disponible"),
+        )
 
     # Cargamos una fila de paciente en un DataFrame
     df_paciente = pd.DataFrame([paciente.model_dump()])
@@ -105,4 +110,3 @@ def predict(paciente: Paciente) -> Prediccion:
         umbral=float(estado["umbral"]),
         model_version=estado["model_version"],
     )
-   

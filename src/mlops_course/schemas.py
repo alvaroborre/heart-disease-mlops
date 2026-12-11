@@ -9,7 +9,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 # Paciente de ejemplo
 EJEMPLO_VALIDO = {
     "age": 63,
@@ -38,7 +37,9 @@ class Paciente(BaseModel):
 
     # Numéricas
     age: int = Field(ge=18, le=100, description="Edad en años")
-    trestbps: int = Field(ge=60, le=250, description="Presión arterial en reposo (mmHg)")
+    trestbps: int = Field(
+        ge=60, le=250, description="Presión arterial en reposo (mmHg)"
+    )
     chol: int = Field(ge=80, le=700, description="Colesterol sérico (mg/dl)")
     thalach: int = Field(ge=50, le=250, description="Frecuencia cardíaca máxima")
     oldpeak: float = Field(
@@ -56,7 +57,9 @@ class Paciente(BaseModel):
     slope: Literal[1, 2, 3] = Field(description="Pendiente del ST")
 
     # `ca` y `thal` admiten null (desconocido), como en los datos de entrenamiento:
-    ca: Literal[0, 1, 2, 3] | None = Field(description="Vasos coloreados (null si se desconoce)")
+    ca: Literal[0, 1, 2, 3] | None = Field(
+        description="Vasos coloreados (null si se desconoce)"
+    )
     thal: Literal[3, 6, 7] | None = Field(
         description="3 normal, 6 defecto fijo, 7 reversible (null si se desconoce)"
     )

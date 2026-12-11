@@ -10,12 +10,12 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
-from pydantic import ValidationError
 
 import joblib
 import mlflow
 import mlflow.sklearn
 import pandas as pd
+from pydantic import ValidationError
 
 from mlops_course.config import load_config, resolve_path, tracking_uri
 from mlops_course.data import FEATURES, TARGET, load_data
@@ -82,6 +82,7 @@ def validar_filas(df: pd.DataFrame) -> None:
         except ValidationError as e:
             raise ValueError(f"Fila {pos} no válida:\n{e}") from None
 
+
 def batch_predict(cfg: dict, entrada: Path, salida: Path) -> pd.DataFrame:
     """Scoring batch: lee un CSV, valida, predice y guarda el resultado con la versión."""
     # Deserializamos el modelo y cargamos sus metadatos
@@ -109,7 +110,9 @@ def batch_predict(cfg: dict, entrada: Path, salida: Path) -> pd.DataFrame:
 
     salida.parent.mkdir(parents=True, exist_ok=True)
     df_resultado.to_csv(salida, index=False)
-    print(f"Modelo v{metadatos['model_version']}: {len(df_resultado)} pacientes predichos")
+    print(
+        f"Modelo v{metadatos['model_version']}: {len(df_resultado)} pacientes predichos"
+    )
     return df_resultado
 
 
@@ -125,7 +128,6 @@ def main() -> None:
             cfg, resolve_path(args.input), resolve_path(args.output)
         )
     except (FileNotFoundError, ValueError) as e:
-        
         raise SystemExit(f"Error: {e}") from None
 
     print(df_resultado.to_string())

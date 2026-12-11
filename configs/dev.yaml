@@ -56,8 +56,3 @@ mlflow:
 api:
   host: 127.0.0.1
   port: 8000
-
-monitorizacion:
-  referencia: data/churn_referencia.csv
-  actual: data/churn_actual.csv
-  informe: reports/drift_report.html

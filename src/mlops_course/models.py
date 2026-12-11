@@ -8,13 +8,13 @@ no está soportado. No hace falta una jerarquía de clases para esto.
 from typing import Any
 
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
-from sklearn.impute import SimpleImputer
-from sklearn.dummy import DummyClassifier
 
 from mlops_course.data import CATEGORIAS, CATEGORICAS, NUMERICAS
 
@@ -22,7 +22,7 @@ ESTIMADORES = {
     "regresion_logistica": LogisticRegression,
     "random_forest": RandomForestClassifier,
     "decision_tree": DecisionTreeClassifier,
-    "dummy": DummyClassifier
+    "dummy": DummyClassifier,
 }
 
 
@@ -43,27 +43,27 @@ def build_pipeline(tipo: str, parametros: dict[str, Any] | None = None) -> Pipel
     """
     #   al tener ausentes en 'ca' y 'thal', hay que imputar antes de StandarScaler
     # y OneHotEncoder
-    numericas = Pipeline(                                   
+    numericas = Pipeline(
         [
-            ("imputar", SimpleImputer(strategy="median")), 
-            ("escalar", StandardScaler()),                  
+            ("imputar", SimpleImputer(strategy="median")),
+            ("escalar", StandardScaler()),
         ]
     )
-    categoricas = Pipeline(                                 
+    categoricas = Pipeline(
         [
-            ("imputar", SimpleImputer(strategy="most_frequent")),  
+            ("imputar", SimpleImputer(strategy="most_frequent")),
             (
                 "codificar",
-                OneHotEncoder(                              
+                OneHotEncoder(
                     categories=[[float(v) for v in CATEGORIAS[c]] for c in CATEGORICAS],
                     handle_unknown="ignore",
                 ),
             ),
         ]
     )
-    preprocesamiento = ColumnTransformer(                   
-        [                                                   
-            ("numericas", numericas, NUMERICAS),            
+    preprocesamiento = ColumnTransformer(
+        [
+            ("numericas", numericas, NUMERICAS),
             ("categoricas", categoricas, CATEGORICAS),
         ]
     )

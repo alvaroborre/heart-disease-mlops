@@ -1,10 +1,10 @@
 """Carga, y partición de datos del caso de enfermedad."""
 
+import hashlib
+import json
 from pathlib import Path
 
 import pandas as pd
-import hashlib
-import json
 from sklearn.model_selection import train_test_split
 
 NUMERICAS = ["age", "trestbps", "chol", "thalach", "oldpeak"]
