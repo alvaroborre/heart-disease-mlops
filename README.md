@@ -150,8 +150,8 @@ métricas de CV de la línea base y los candidatos.
 
 | Ejecución | Configuración | cv_roc_auc | cv_f1 | test_recall | run_id | Versión |
 |---|---|---:|---:|---:|---|---:|
-| `busqueda-grid` | GridSearchCV (C=0,1, max_iter=500, class_weight=balanced) | 0,902 | 0.810 | 0.964 | e7c4e7e55d79454fa90b4bcf09705c3b | 6 |
-| `regresion_logistica` ✅ | C=1, max_iter=1200, umbral 0,45 | 0,905 | 0,844 | 0,929 | f3f6f46504f04b9aa9a06e0885ba7b6a | 7 |
+| `busqueda-grid` | GridSearchCV (C=0,1, max_iter=500, class_weight=balanced) | 0,902 | 0,810 | 0,964 | e7c4e7e55d79454fa90b4bcf09705c3b | 6 |
+| `regresion_logistica` ✅ | C=1, max_iter=1200, umbral 0,45 | 0,905 | 0,844 | 0,929 | 222eae657dce4acc8f9dbba9834934f9 | 8 |
 
 ### Trazabilidad del artefacto
 

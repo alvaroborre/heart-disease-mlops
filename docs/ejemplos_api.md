@@ -12,7 +12,7 @@ curl -X GET http://127.0.0.1:8000/health
 Respuesta (200):
 
 ```json
-{"status": "ok", "model_version": 5}
+{"status": "ok", "model_version": 8}
 ```
 
 ## POST /predict: entrada válida
