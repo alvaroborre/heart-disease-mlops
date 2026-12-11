@@ -1,5 +1,5 @@
 nombre,cv_roc_auc,cv_f1,cv_precision,cv_recall,cv_accuracy
 baseline_dummy,0.5,0.0,0.0,0.0,0.5413
-logreg_C1,0.9052,0.8246,0.87,0.7838,0.8471
-logreg_C0.1_balanced,0.9021,0.8145,0.8182,0.8108,0.8306
-rf_profundidad_4,0.8973,0.789,0.8037,0.7748,0.8099
+logreg_C1,0.9052,0.844,0.8598,0.8288,0.8595
+logreg_C0.1_balanced,0.9021,0.8106,0.7931,0.8288,0.8223
+rf_profundidad_4,0.8973,0.7895,0.7692,0.8108,0.8017
