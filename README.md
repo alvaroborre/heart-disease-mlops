@@ -8,9 +8,9 @@ en MLflow, predicción batch y API HTTP sobre el mismo artefacto.
 
 | | |
 |---|---|
-| **Autores** | ⟨Nombre Apellido 1⟩ · ⟨Nombre Apellido 2⟩ |
-| **Repositorio** | ⟨https://github.com/usuario/repo⟩ |
-| **Commit de entrega** | ⟨hash del commit⟩ |
+| **Autores** | Álvaro Borreguero · Daniel Silvestre |
+| **Repositorio** | https://github.com/alvaroborre/heart-disease-mlops |
+| **Commit de entrega** | ver PDF entrega |
 
 ## 1. Datos
 
@@ -57,8 +57,8 @@ Requisitos: [uv](https://docs.astral.sh/uv/) y Git. `uv` instala Python 3.12 y l
 versiones exactas de `uv.lock`.
 
 ```bash
-git clone ⟨url-del-repo⟩
-cd ⟨carpeta-del-repo⟩
+git clone https://github.com/alvaroborre/heart-disease-mlops
+cd heart-disease-mlops
 uv sync --group dev
 ```
 
@@ -151,7 +151,7 @@ métricas de CV de la línea base y los candidatos.
 | Ejecución | Configuración | cv_roc_auc | cv_f1 | test_recall | run_id | Versión |
 |---|---|---:|---:|---:|---|---:|
 | `busqueda-grid` | GridSearchCV (C=0,1, max_iter=500, class_weight=balanced) | 0,902 | 0,810 | 0,964 | e7c4e7e55d79454fa90b4bcf09705c3b | 6 |
-| `regresion_logistica` ✅ | C=1, max_iter=1200, umbral 0,45 | 0,905 | 0,844 | 0,929 | 222eae657dce4acc8f9dbba9834934f9 | 8 |
+| `regresion_logistica` | C=1, max_iter=1200, umbral 0,45 | 0,905 | 0,844 | 0,929 | 222eae657dce4acc8f9dbba9834934f9 | 8 |
 
 ### Trazabilidad del artefacto
 
@@ -227,8 +227,5 @@ población.
 
 ## 8. Reparto de responsabilidades
 
-| Integrante | Responsabilidades |
-|---|---|
-| ⟨Integrante 1⟩ | ⟨p. ej. EDA, datos, pipeline, entrenamiento y MLflow⟩ |
-| ⟨Integrante 2⟩ | ⟨p. ej. contrato de entrada, batch, API, tests⟩ |
-| Ambos | Revisión cruzada del código, README y demo |
+El proyecto se repartió de manera equitativa, trabajando en sesiones conjuntamente,
+de ahí que los commits figuren a nombre de un solo integrante.
