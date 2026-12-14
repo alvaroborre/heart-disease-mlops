@@ -1,0 +1,3 @@
+# Los CSV se guardan y se descargan sin convertir los finales de línea,
+# para que su hash SHA-256 coincida con el publicado (se verifica al entrenar).
+*.csv -text
